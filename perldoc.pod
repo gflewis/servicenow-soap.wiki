@@ -1,26 +1,3 @@
-package ServiceNow::SOAP;
-
-our $VERSION = '0.20';
-# v 0.10 2015-04-05 LewisGF initial version based on AltServiceNow
-
-use strict;
-require Exporter;
-our @ISA = qw(Exporter);
-our @EXPORT = qw(ServiceNow);
-
-use SOAP::Lite;
-use LWP::UserAgent;
-use HTTP::Cookies;
-use MIME::Base64;
-use XML::Simple;
-use Carp;
-use Data::Dumper;
-$Data::Dumper::Indent=1;
-$Data::Dumper::Sortkeys=1;
-
-our $DEFAULT_CHUNK = 200;
-our $DEFAULT_DV = 0;
-
 =head1 NAME
 
 ServiceNow::SOAP - Second Generation SOAP API for ServiceNow
@@ -255,33 +232,6 @@ through Query objects.
 A Query object is essentially a list of keys 
 with a pointer to keep track of the current position.
   
-=cut
-
-
-our $xmlns = 'http://www.glidesoft.com/';
-our $context; # global variable points to current session
-
-sub SOAP::Transport::HTTP::Client::get_basic_credentials {
-    my $user = $context->{user};
-    my $pass = $context->{pass};
-    warn "Username is null" unless $user;
-    warn "Password is null" unless $pass;
-    return $user => $pass;
-}
-
-sub debug {
-    if (@_ && !$_[0]) {
-        SOAP::Lite->import(+trace => '-debug');
-    }
-    else {
-        SOAP::Lite->import(+trace => 'debug')
-    }
-}
-
-sub ServiceNow {
-    return ServiceNow::SOAP::Session->new(@_);
-}
-
 =head1 Session Methods
 
 =head2 new
@@ -339,30 +289,6 @@ For security reasons you should never embed a password in a perl script.
 Instead store the password in a configuration file where it can be easily updated
 when the password is rotated.
 
-=cut
-package ServiceNow::SOAP::Session;
-
-sub new {
-    my ($pkg, $url, $user, $pass, $trace) = @_;
-    # strip off any trailing slash
-    $url =~ s/\/$//; 
-    # append '.service-now.com' unless the URL contains a '.'
-    $url = $url . '.service-now.com' unless $url =~ /\./;
-    # prefix with 'https://' unless the URL already starts with https:
-    $url = 'https://' . $url unless $url =~ /^http[s]?:/;
-    my $session = {
-        url => $url,
-        cookie_jar => HTTP::Cookies->new(),
-        user => $user, 
-        pass => $pass,
-        trace => $trace || 0,
-    };
-    bless $session, $pkg;
-    $context = $session;
-    print "url=$url; user=$user\n" if $trace;
-    return $session;
-}
-
 =head2 table
 
 =head3 Description
@@ -378,21 +304,6 @@ The Table object is subsequently used for L</TABLE METHODS> described below.
 
     my $cmdb_ci_computer = $sn->table("cmdb_ci_computer");
     
-=cut
-
-sub table {
-    my ($self, $name) = @_;
-    my $table = ServiceNow::SOAP::Table->new($self, $name);
-    $table->setTrace($self->{trace}) if $self->{trace};
-    return $table;
-}
-
-sub setTrace {
-    my ($self, $trace) = @_;
-    $self->{trace} = $trace;
-    return $self;
-}
-
 =head2 saveSession
 
 =head3 Description
@@ -403,14 +314,6 @@ Saves the session information to a file.  See L</loadSession> below.
 
     $sn->saveSession($filename);
     
-=cut
-
-sub saveSession {
-    my ($self, $filename) = @_;
-    my $cookie_jar = $self->{cookie_jar};
-    $cookie_jar->save($filename);
-}
-
 =head2 loadSession
 
 =head3 Description
@@ -425,125 +328,9 @@ each time the script is run.
 
     $sn->loadSession($filename);
     
-=cut
-    
-sub loadSession {
-    my ($self, $filename) = @_;
-    my $cookie_jar = $self->{cookie_jar};
-    $cookie_jar->load($filename);
-}
-
-sub lookup {
-    my ($self, $table, $fieldname, $fieldvalue) = @_;
-    my $tab = $self->table($table);
-    my $rec = $tab->get($fieldname, $fieldvalue);
-    return $rec->{sys_id};
-}
-
 =head1 Table Methods
 
 Refer to L</table> above for instructions on obtaining a reference to a Table object.
-
-=cut
-
-package ServiceNow::SOAP::Table;
-
-# utility function to return true if argument is a sys_id
-sub _isGUID { 
-    return $_[0] =~ /^[0-9A-Fa-f]{32}$/; 
-}
-
-# utility function to truncate a string
-our $TRACE_LENGTH = 100;
-sub _trunc { 
-    my ($str, $len) = @_;
-    $len = $TRACE_LENGTH unless $len;
-    return length($str) < $len ? $str : substr($str, 0, $len - 2) . "..";
-}
-
-sub new {
-    my ($pkg, $session, $name) = @_;
-    $context = $session;
-    my $baseurl = $session->{url}; 
-    my $cookie_jar = $session->{cookie_jar};
-    my $endpoint = "$baseurl/$name.do?SOAP";
-    my $client = SOAP::Lite->proxy($endpoint, cookie_jar => $cookie_jar);
-    my $new = bless {
-        session => $session,
-        name => $name,
-        endpoint => $endpoint,
-        client => $client,
-        dv => $DEFAULT_DV,
-        chunk => $DEFAULT_CHUNK,
-        trace => $session->{trace}
-    }, $pkg;
-    return $new;
-}
-
-sub _soapParams {
-    my @params;
-    # if there are at least 2 parameters then they must be name/value pairs
-    while (scalar(@_) > 1) {
-        my $name = shift;
-        my $value = shift;
-        push @params, SOAP::Data->name($name, $value);
-    }
-    if (@_) {
-        # there is one parameter left
-        $_ = shift;
-        if ($_ eq '*') { } # ignore an asterisk
-        elsif (/^[0-9A-Fa-f]{32}$/) { 
-            # it looks like a sys_id
-            push @params, SOAP::Data->name(sys_id => $_); 
-        }
-        else {
-            # assume any left over unnamed param is an encoded query
-            push @params, SOAP::Data->name(__encoded_query => $_)
-        }
-    }
-    return @params;
-}
-
-sub callMethod {
-    my $self = shift;
-    my $methodname = shift;
-    my $trace = $self->{trace};
-    my $baseurl = $self->{session}->{url};
-    my $tablename = $self->{name};
-    my $endpoint = "$baseurl/$tablename.do?SOAP";
-    if (($methodname eq 'get' || $methodname eq 'getRecords') && $self->{dv}) {
-        my $dv = $self->{dv};
-        $endpoint = "$baseurl/$tablename.do?displayvalue=" . $dv . "&SOAP";
-    }
-    $context = $self->{session};
-    my $method = SOAP::Data->name($methodname)->attr({xmlns => $xmlns});
-    my $client = $self->{client};
-    my $som = $client->endpoint($endpoint)->call($method => @_);
-    return $som;
-}
-
-sub traceBefore {
-    my ($self, $methodname) = @_;
-    my $trace = $self->{trace};
-    return unless $trace;
-    my $tablename = $self->{name};
-    $| = 1;
-    print "$tablename $methodname...";
-    print "\n" if $trace > 1;
-}
-
-sub traceAfter {
-    my $self = shift;
-    my $trace = $self->{trace};
-    return unless $trace;
-    if ($trace > 1) {
-        print $self->{client}->transport()->http_response()->content(),"\n";
-        print "... ", @_, "\n";
-    }
-    else {
-        print " ", @_, "\n";
-    }
-}
 
 =head2 get
 
@@ -567,21 +354,6 @@ L<http://wiki.servicenow.com/index.php?title=SOAP_Direct_Web_Service_API#get>
     my $rec = $table->get($sys_id);
     print $rec->{name};
     
-=cut
-
-sub get {
-    my $self = shift;
-    my $tablename = $self->{name};
-    # Carp::croak("get $tablename: no parameter") unless @_; 
-    if (_isGUID($_[0])) { unshift @_, 'sys_id' };
-    $self->traceBefore('get');
-    my $som = $self->callMethod('get' => _soapParams(@_));
-    $self->traceAfter('ok');
-    Carp::croak $som->faultdetail if $som->fault;
-    my $result = $som->body->{getResponse};
-    return $result;
-}
-
 =head2 getKeys
 
 =head3 Description
@@ -606,20 +378,6 @@ L<http://wiki.servicenow.com/index.php?title=SOAP_Direct_Web_Service_API#getKeys
     # or
     my @keys = $cmdb_ci_computer->getKeys("operational_status=1^virtual=false");
     
-=cut
-
-sub getKeys {
-    my $self = shift;
-    my @params = _soapParams(@_);
-    $self->traceBefore('getKeys');
-    my $som = $self->callMethod('getKeys', @params);
-    Carp::croak $som->faultdetail if $som->fault;
-    my @keys = split /,/, $som->result;
-    my $count = @keys;
-    $self->traceAfter("$count keys");
-    return @keys;
-}
-
 =head2 getRecords
 
 =head3 Description
@@ -648,23 +406,6 @@ L<http://wiki.servicenow.com/index.php?title=Direct_Web_Services>
         print $grp->{name}, "\n";
     }
     
-=cut
-
-sub getRecords {
-    my $self = shift;
-    $self->traceBefore('getRecords');
-    my $som = $self->callMethod('getRecords' => _soapParams(@_));
-    Carp::croak $som->faultdetail if $som->fault;
-    my $type = ref($som->body->{getRecordsResponse}->{getRecordsResult});
-    die "getRecords: Unexpected $type" unless ($type eq 'ARRAY' || $type eq 'HASH');
-    my @records = ($type eq 'ARRAY') ?
-        @{$som->body->{getRecordsResponse}->{getRecordsResult}} :
-        ($som->body->{getRecordsResponse}->{getRecordsResult});
-    my $count = @records;
-    $self->traceAfter("$count records");
-    return @records;
-}    
-
 =head2 getRecord
 
 =head3 Description
@@ -697,16 +438,6 @@ The following two examples are equivalent.
     die "Too many records" if scalar(@recs) > 1;
     my $rec = $recs[0];
     
-=cut
-
-sub getRecord {
-    my $self = shift;
-    my $tablename = $self->{name};
-    my @recs = $self->getRecords(@_);
-    Carp::croak("get $tablename: multiple records returned") if @recs > 1;
-    return $recs[0];
-}
-
 =head2 count
 
 =head3 Description
@@ -733,19 +464,6 @@ Count the number of active users:
 
     my $count = $sys_user->count(active => true);
     
-=cut
-
-sub count {
-    my $self = shift;
-    my @params = (SOAP::Data->name(COUNT => 'sys_id'));
-    push @params, _soapParams(@_) if @_;
-    $self->traceBefore('aggregate COUNT');
-    my $som = $self->callMethod('aggregate' => @params);
-    my $count = $som->body->{aggregateResponse}->{aggregateResult}->{COUNT};
-    $self->traceAfter($count);
-    return $count;
-}
-
 =head2 insert
 
 =head3 Description
@@ -785,18 +503,6 @@ Inserts a record.
 For reference fields (e.g. assignment_group, assigned_to)
 you may pass in either a sys_id or a display value.
 
-=cut
-
-sub insert {
-    my $self = shift;
-    $self->traceBefore('insert');
-    my $som = $self->callMethod('insert' => _soapParams(@_));
-    my $response = $som->body->{insertResponse};
-    my $sysid = $response->{sys_id};
-    $self->traceAfter($sysid);
-    return wantarray ? @{$response} : $sysid;
-}
-
 =head2 update
 
 =head3 Description
@@ -834,19 +540,6 @@ must be the first parameter.
 For reference fields (e.g. assignment_group, assigned_to)
 you may pass in either a sys_id or a display value.
 
-=cut
-
-sub update {
-    my $self = shift;
-    if (_isGUID($_[0])) { unshift @_, 'sys_id' };
-    my %values = @_;
-    my $sysid = $values{sys_id};
-    $self->traceBefore("update $sysid");
-    my $som = $self->callMethod('update' => _soapParams(@_));
-    $self->traceAfter('ok');
-    return $self;
-}
-
 =head2 deleteRecord
 
 =head3 Description
@@ -858,19 +551,6 @@ Delete a record.
     $table->deleteRecord(sys_id => $sys_id);
     $table->deleteRecord($sys_id);
 
-=cut
-
-sub deleteRecord {
-    my $self = shift;
-    if (_isGUID($_[0])) { unshift @_, 'sys_id' };
-    my %values = @_;
-    my $sysid = $values{sys_id};
-    $self->traceBefore("delete $sysid");
-    my $som = $self->callMethod('delete' => _soapParams(@_));
-    $self->traceAfter('ok');
-    return $self;
-}
-
 =head2 query
 
 =head3 Description
@@ -878,27 +558,6 @@ sub deleteRecord {
 =head3 Syntax
 
 =head3 Example
-
-=cut
-
-sub query {
-    my $self = shift;
-    my $query = ServiceNow::SOAP::Query->new($self);
-    my @keys;
-    my %params;
-    @keys = $self->getKeys(@_);
-    # parameters which affect order or columns must be preserved
-    # so that they can be passed to getRecords
-    %params = @_;
-    for my $k (keys %params) {
-        delete $params{$k} unless $k =~ /^(__order|__exclude|__use_view)/;
-    }
-    $query->{keys} = \@keys;
-    $query->{count} = scalar(@keys);
-    $query->{params} = \%params;
-    $query->{index} = 0;
-    return $query;
-}
 
 =head2 asQuery
 
@@ -918,19 +577,6 @@ Each item in the list must be a sys_id for the respective table.
     my $sys_user = $sn->table("sys_user");
     my @keys = $sys_user->getKeys();
     my $query = $sys_user->asQuery(@keys);
-    
-=cut
-
-sub asQuery {
-    my $self = shift;
-    my $query = ServiceNow::SOAP::Query->new($self);
-    my @keys = @_;
-    $query->{keys} = \@keys;
-    $query->{count} = scalar(@keys);
-    $query->{params} = {};
-    $query->{index} = 0;
-    return $query;
-}
     
 =head2 attachFile
 
@@ -963,32 +609,6 @@ L<http://en.wikipedia.org/wiki/Internet_media_type>.
 
     $incident->attachFile($sys_id, "screenshot.png", "", "image/png");
     
-=cut
-
-sub attachFile {
-    my $self = shift;
-    my ($sysid, $filename, $attachname, $mimetype) = @_;
-    $self->traceMessage("attachFile?", $sysid, $filename);
-    Carp::croak "attachFile: No such record" unless $self->get($sysid);
-    $attachname = $filename unless $attachname;
-    $mimetype = "text/plain" unless $mimetype;
-    die "Unable to read file \"$filename\"" unless -r $filename;
-    my $ecc_queue = $self->{session}->table("ecc_queue");
-    open(FILE, $filename) or die "Unable to open \"$filename\"\n$!";
-    my ($buf, $base64);
-    # encode in multiples of 57 bytes to ensure no padding in the middle
-    while (read(FILE, $buf, 60*57)) {
-        $base64 .= MIME::Base64::encode_base64($buf);
-    }
-    my $tablename = $self->{name};
-    $ecc_queue->insert(
-        topic => "AttachmentCreator",
-        name => "$attachname:$mimetype",
-        source => "$tablename:$sysid",
-        payload => $base64
-    );
-}
-
 =head2 getVariables
 
 =head3 Description
@@ -1035,38 +655,6 @@ order - Order (useful for sorting).
         print "$var->{name} = $var->{value}\n";
     }
 
-=cut
-
-sub getVariables {
-    my $self = shift;
-    Carp::croak "getVariables: invalid table" unless $self->{name} eq 'sc_req_item';
-    my $sysid = shift;
-    Carp::croak "getVariables: invalid sys_id: $sysid" unless _isGUID($sysid);
-    my $session = $self->{session};
-    my $sc_item_option = $session->table('sc_item_option');
-    my $sc_item_option_mtom = $session->table('sc_item_option_mtom');
-    my $item_option_new = $session->table('item_option_new');
-    my @vmtom = $sc_item_option_mtom->getRecords('request_item', $sysid);
-    my $vrefkeys = join ',', map { $_->{sc_item_option} } @vmtom;
-    my @vref = $sc_item_option->getRecords('sys_idIN' . $vrefkeys);
-    my $vvalkeys = join ',', map { $_->{item_option_new} } @vref;
-    my @vval = $item_option_new->getRecords('sys_idIN' . $vvalkeys);
-    my %vvalhash = map { $_->{sys_id} => $_ } @vval;
-    my @result;
-    foreach my $v (@vref) {
-        next unless _isGUID($v->{item_option_new});
-        my $n = $vvalhash{$v->{item_option_new}};
-        my $var = {
-            name     => $n->{name},
-            question => $n->{question_text},
-            value    => $v->{value},
-            order    => $v->{order}
-        };
-        push @result, $var;
-    }
-    return @result;
-}
-
 =head2 setDV
 
 =head3 Description
@@ -1095,56 +683,6 @@ L<http://wiki.servicenow.com/index.php?title=Direct_Web_Services#Return_Display_
     my $grp = $sys_user_group->getRecord(name => "Network Support");
     print "manager=", $grp->{dv_manager}, "\n";
     
-=cut
-
-sub setDV {
-    my ($self, $dv) = @_;
-    $dv = 'all' if $dv eq '1';
-    $self->{dv} = $dv;
-    return $self;
-}
-
-sub setTrace {
-    my ($self, $trace) = @_;
-    $self->{trace} = $trace;
-    # $self->{client}->import(+trace => 'debug') if $trace >= 2;
-    # $self->{client}->import(+trace => '-debug') if $trace == 0;
-    return $self;
-}
-
-sub setChunk {
-    my $self = shift;
-    $self->{chunk} = shift || $DEFAULT_CHUNK;
-    return $self;
-}
-
-sub setTimeout {
-    my ($self, $timeout) = @_;
-	$timeout = 180 unless defined($timeout) && $timeout =~ /\d+/;
-	my $oldTimeout = $self->{client}->transport()->timeout();
-	$self->{client}->transport()->timeout($timeout);
-	$self->traceMessage('setTimeout', "changed from $oldTimeout to $timeout");
-	return $self;
-}
-
-sub getSchema {
-    my $self = shift;
-    return $self->{wsdl} if $self->{wsdl};
-    my $session = $self->{session};
-    my $user = $session->{user};
-    my $pass = $session->{pass};
-    my $baseurl = $session->{url};
-    my $host = $baseurl; $host =~ s!^https?://!!;
-    my $useragent = LWP::UserAgent->new();
-    $useragent->credentials("$host:443", "Service-now", $user, $pass);
-    my $tablename = $self->{name};
-    my $response = $useragent->get("$baseurl/$tablename.do?WSDL");
-    die $response->status_line unless $response->is_success;
-    my $wsdl = XML::Simple::XMLin($response->content);
-    $self->{wsdl} = $wsdl;
-    return $wsdl;
-}
-
 =head2 getSchemaFields
 
 =head3 Description
@@ -1163,20 +701,6 @@ The hash value is the field type.
     foreach my $name (sort keys %fields) {
         print "name=$name type=$fields{$name}\n";
     }
-
-=cut
-
-sub getSchemaFields {
-    my ($self, $schematype) = @_;
-    my $wsdl = $self->getSchema();
-    my $elements = $wsdl->{'wsdl:types'}{'xsd:schema'}{'xsd:element'}{$schematype}
-        {'xsd:complexType'}{'xsd:sequence'}{'xsd:element'}
-        {'xsd:complexType'}{'xsd:sequence'}{'xsd:element'};
-    my %result = map { $_ => $elements->{$_}{'type'} } keys %{$elements};
-    return %result;
-}
-
-package ServiceNow::SOAP::Query;
 
 =head1 Query Methods
 
@@ -1229,18 +753,6 @@ until all records have been retrieved.
         print $childRec->{name}, "\n";            
     }
 
-=cut
-
-sub new {
-    my ($pkg, $table) = @_;
-    return bless {
-        table => $table,
-        chunk => $table->{chunk},
-        count => 0,
-        index => 0
-    }, $pkg;
-}
-
 =head2 fetch
 
 =head3 Description
@@ -1269,26 +781,6 @@ Each call to L</getRecords> returns up to 100 users.
         }
     }
 
-=cut
-
-sub fetch {
-    my ($self, $chunk) = @_;
-    $chunk = $self->{chunk} unless $chunk;
-    my @result;
-    my $first = $self->{index};
-    my $count = $self->{count};
-    if ($first < $count) {
-        my $table = $self->{table};
-        my $last = $first + $chunk - 1;
-        my %params = %{$self->{params}};
-        $last = $count - 1 if $last >= $count;
-        my $encodedquery = "sys_idIN" . join(",", @{$self->{keys}}[$first .. $last]);
-        @result = $table->getRecords(__encoded_query => $encodedquery, %params);
-        $self->{index} = $last + 1;
-    }
-    return @result;
-}
-
 =head2 fetchAll
 
 =head3 Description
@@ -1310,47 +802,6 @@ since no chunk size was specified and the default is 200.
     foreach my $rec (@recs) {
          print $rec->{name}, "\n";
     }
-
-=cut
-
-sub fetchAll {
-    my ($self, $chunk) = @_;
-    $chunk = $self->{chunk} unless $chunk;
-    my @result = ();
-    while (my @recs = $self->fetch($chunk)) {
-        push @result, @recs;
-    }
-    return @result;    
-}
-
-sub setChunk {
-    my $self = shift;
-    $self->{chunk} = shift;
-    return $self;
-}
-
-sub getChunk {
-    my $self = shift;
-    return $self->{chunk};
-}
-
-sub setIndex {
-    my $self = shift;
-    $self->{index} = shift;
-    return $self;
-}
-
-sub getCount {
-    my $self = shift;
-    return $self->{count};
-}
-
-sub getKeys {
-    my $self = shift;
-    return @{$self->{keys}};
-}
-
-1;
 
 =head1 AUTHOR
 
@@ -1398,4 +849,3 @@ CONTRIBUTOR WILL BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, OR
 CONSEQUENTIAL DAMAGES ARISING IN ANY WAY OUT OF THE USE OF THE PACKAGE,
 EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=cut
