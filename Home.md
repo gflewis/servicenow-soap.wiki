@@ -1,3 +1,1 @@
-Welcome to the servicenow-soap wiki!
-
-[perldoc](perldoc)
+Welcome to the ServiceNow::SOAP wiki!
