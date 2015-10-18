@@ -8,4 +8,4 @@ This program is freely distributed software. You are welcome to redistribute and
 
 The current version supports Oracle and MySQL. The application has only been lightly tested with MySQL. The Quick Start Guide assumes that you will be using Oracle. 
 
-We are eager to hear your feedback regarding this application. Please become a member of this  SourceForge project and post your comments in the Project Discussion area. 
+
