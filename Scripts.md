@@ -16,12 +16,12 @@ The following notation is used in the syntax specifications below.
 {*}Note:{*}  All keywords are lower case.
 
 
-h2. DateTime Notation
-Dates must be specified using the format {_}yyyy-mm-dd{_} or {_}yyyy-mm-dd hh:mm:ss{_}.   If no time is specified then {*}00:00:00{*} (midnight) is assumed. All dates are in GMT.
+## DateTime Notation
+Dates must be specified using the format _yyyy-mm-dd_ or _yyyy-mm-dd hh:mm:ss_.   If no time is specified then **00:00:00** (midnight) is assumed. All dates are in GMT.
 
 Starting dates are inclusive.  Ending dates are exclusive.   The following range includes all dates in December 2012 from midnight GMT on December 1 through 12:59:59 PM GMT on December 31.  
 
-{noformat}from 2012-12-01 to 2013-01-01{noformat}
+    from 2012-12-01 to 2013-01-01
 
 Two special dates are permitted.  The keyword *now* is used to indicate the current date/time. The keywork *today* is used to indicated the start of the current date in GMT.
 
