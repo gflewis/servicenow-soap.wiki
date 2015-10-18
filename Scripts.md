@@ -15,7 +15,7 @@ The following notation is used in the syntax specifications below.
 
 
 ## DateTime Notation
-Dates must be specified using the format _yyyy-mm-dd_ or _yyyy-mm-dd hh:mm:ss_.   If no time is specified then **00:00:00** (midnight) is assumed. All dates are in GMT.
+Dates must be specified using the format _yyyy-mm-dd_ or _yyyy-mm-dd hh:mm:ss_.   If no time is specified then 00:00:00 (midnight) is assumed. All dates are in GMT.
 
 Starting dates are inclusive.  Ending dates are exclusive.   The following range includes all dates in December 2012 from midnight GMT on December 1 through 12:59:59 PM GMT on December 31.  
 
