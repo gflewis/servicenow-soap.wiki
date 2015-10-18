@@ -25,18 +25,15 @@ Two special dates are permitted.  The keyword *now* is used to indicate the curr
 
 In addition, a *minus* or/or *plus* clause can be appended to a datetime. The syntax is as follows:
 
-    datetime [ minus n { days | hours | minutes | seconds } ] [ plus n { days | hours | minutes | seconds } ] 
+    <datetime> [ minus <n> { days | hours | minutes | seconds } ] [ plus <n> { days | hours | minutes | seconds } ] 
 
-{panel}
-&nbsp;&nbsp;&nbsp;&nbsp; {_}{*}datetime{*}{_} \[ {{minus}} {_}{*}n{*}{_} \{ {{days}} \| {{hours}} \| {{minutes}} \| {{seconds}} \} \] \[ {{plus}} {_}{*}n{*}{_} \{ {{days}} \| {{hours}} \| {{minutes}} \| {{seconds}} \} \] 
-{panel}
 For a time span of the past 60 minutes specify
 
 {noformat}from now minus 1 hours to now{noformat}
 
 For a time span of the past week ending at 5:00 AM GMT specify
 
-{noformat}from today minus 7 days plus 5 hours to today plus 5 hours{noformat}
+    from today minus 7 days plus 5 hours to today plus 5 hours
 
 
 h2. load
