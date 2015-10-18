@@ -29,7 +29,7 @@ In addition, a *minus* or/or *plus* clause can be appended to a datetime. The sy
 
 For a time span of the past 60 minutes specify
 
-{noformat}from now minus 1 hours to now{noformat}
+    from now minus 1 hours to now
 
 For a time span of the past week ending at 5:00 AM GMT specify
 
