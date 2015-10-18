@@ -25,7 +25,8 @@ Two special dates are permitted.  The keyword *now* is used to indicate the curr
 
 In addition, a *minus* or/or *plus* clause can be appended to a datetime. The syntax is as follows:
 
-    <datetime> [ minus <n> { days | hours | minutes | seconds } ] [ plus <n> { days | hours | minutes | seconds } ] 
+    <datetime> [ minus <n> { days | hours | minutes | seconds } ] 
+               [ plus <n> { days | hours | minutes | seconds } ] 
 
 For a time span of the past 60 minutes specify
 
